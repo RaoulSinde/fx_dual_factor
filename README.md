@@ -1,7 +1,6 @@
 # Stratégie FX G10 bi-facteur : carry et momentum
 
-*Master 222*
-Nathan Gardon, Mathias Cuenot, Erwann Feltz, Raoul Sinde
+**Master 222** Nathan Gardon, Mathias Cuenot, Erwann Feltz, Raoul Sinde
 
 Stratégie systématique sur le change G10 : neuf paires contre le dollar
 (EUR, GBP, AUD, NZD, JPY, CHF, CAD, SEK, NOK), combinaison de deux primes
