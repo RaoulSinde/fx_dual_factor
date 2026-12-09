@@ -14,8 +14,16 @@ l'environnement virtuel, installe les dépendances, récupère les
 données les plus récentes, calcule le signal du jour, puis lance
 l'application.
 
+### Windows (PowerShell)
+
+```powershell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt; python main.py; uvicorn app.main:app --host 127.0.0.1 --port 18765
+```
+
+### macOS / Linux (bash, zsh)
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txtpython main.py && uvicorn app.main:app --host 127.0.0.1 --port 18765
+python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && python main.py && uvicorn app.main:app --host 127.0.0.1 --port 18765
 ```
 
 Puis ouvrir `http://127.0.0.1:18765` dans un navigateur.
@@ -185,12 +193,12 @@ fx_dual_factor/
 
 ## Commandes utiles
 
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python main.py
-uvicorn app.main:app --host 127.0.0.1 --port 18765
+Activer d'abord l'environnement virtuel, puis lancer la commande
+voulue. Activation : Windows PowerShell `.\.venv\Scripts\Activate.ps1`,
+Windows cmd `.venv\Scripts\activate.bat`, macOS / Linux
+`source .venv/bin/activate`.
 
+```bash
 python main.py --offline --capital 100000 --no-record   # hors-ligne, sans toucher au journal
 python -m src.calibrate_is                              # protocole de calibration in-sample
 pytest -v                                                # tests
