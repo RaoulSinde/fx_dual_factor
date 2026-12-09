@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Station FX Bi-Facteur — Portage &amp; Tendance G10</title>
+  <meta name="description" content="Plateforme quantitative FX G10 combinant Portage (neutre au panier G10) et Tendance (TSMOM 12M) sans biais temporel, 100 % hors-ligne." />
+  <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
+
+  <!-- 100 % Local (moteur graphique local sans dépendance externe) -->
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+
+  <!-- ===================================================================== -->
+  <!-- EN-TÊTE & NAVIGATION 5 ONGLETS (SOUTENANCE 1280×720 & USAGE QUOTIDIEN) -->
+  <!-- ===================================================================== -->
+  <header class="site-header">
+    <div class="container">
+      <div class="header-top">
+        <div class="brand-group">
+          <div class="brand-mark">FX</div>
+          <div class="brand-text">
+            <h1 class="brand-title">
+              Station FX Bi-Facteur <span>— Portage &amp; Tendance G10</span>
+            </h1>
+            <p class="brand-subtitle">
+              Portefeuille systématique G10 · Neutre au panier G10 · Sans biais temporel · FRED H.10 &amp; Taux courts quotidiens
+            </p>
+          </div>
+        </div>
+
+        <div class="header-meta">
+          <span class="meta-pill" title="Couverture historique des séries officielles FRED H.10 et taux courts">
+            <span class="status-dot"></span>
+            <span id="meta-date-range">Chargement…</span>
+          </span>
+          <span id="meta-paper-progress" class="meta-pill" title="Progression du journal Paper Trading (cible : 5 jours, ≥ 2 rebalancements)">
+            Journal : —/5 j
+          </span>
+          <button id="btn-projector-mode" type="button" class="meta-pill meta-pill-btn" title="Activer/désactiver le Mode Projecteur 1280×720 (Raccourci P)">
+            <span class="kbd-hint">P</span>
+            <span id="projector-btn-label">Mode Projecteur</span>
+          </button>
+        </div>
+      </div>
+
+      <nav aria-label="Navigation principale" class="primary-nav" role="tablist">
+        <button id="btn-tab-overview" class="tab-btn" role="tab" aria-selected="true" data-tab="overview">
+          <span class="kbd-hint">1</span>
+          <span>Synthèse &amp; Modèle</span>
+        </button>
+        <button id="btn-tab-validation" class="tab-btn" role="tab" aria-selected="false" data-tab="validation">
+          <span class="kbd-hint">2</span>
+          <span>Preuve Scientifique</span>
+        </button>
+        <button id="btn-tab-simulator" class="tab-btn" role="tab" aria-selected="false" data-tab="simulator">
+          <span class="kbd-hint">3</span>
+          <span>Simulateur A/B</span>
+        </button>
+        <button id="btn-tab-desk" class="tab-btn" role="tab" aria-selected="false" data-tab="desk">
+          <span class="kbd-hint">4</span>
+          <span>Desk &amp; Ordres du Jour</span>
+        </button>
+        <button id="btn-tab-methodology" class="tab-btn" role="tab" aria-selected="false" data-tab="methodology">
+          <span class="kbd-hint">5</span>
+          <span>Genèse &amp; Méthode</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Notification globale -->
+  <div id="global-toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- ===================================================================== -->
+  <!-- CONTENU PRINCIPAL (5 ONGLETS)                                         -->
+  <!-- ===================================================================== -->
+  <main class="main-content">
+    <div class="container">
+
+      <!-- ================================================================= -->
+      <!-- ONGLET 1 : SYNTHÈSE & MODÈLE (ABOVE-THE-FOLD 1280×720)            -->
+      <!-- ================================================================= -->
+      <section id="tab-overview" class="stack-sm">
+        <!-- Bandeau compact 1 ligne (3 pilules conceptuelles + sélecteur de période) -->
+        <div class="hero-compact">
+          <div class="hero-pills">
+            <span class="concept-pill pill-carry">
+              <strong>Portage G10 (α=0,60)</strong> · 10 dev. incl. USD
+            </span>
+            <span class="concept-pill pill-mom">
+              <strong>Tendance 12M (1−α=0,40)</strong> · TSMOM tanh
+            </span>
+            <span class="concept-pill pill-risk">
+              <strong>Risque :</strong> Vol 8 % · EWMA 0,94 · J+1
+            </span>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Période Synthèse">
+            <button class="seg-btn active" data-ov-period="full">Totale (2001–2026)</button>
+            <button class="seg-btn" data-ov-period="in_sample">Calibration (2001–2018)</button>
+            <button class="seg-btn" data-ov-period="out_of_sample">Hors-échantillon (2019–2026)</button>
+          </div>
+        </div>
+
+        <!-- 5 KPIs Synthèse -->
+        <div id="overview-kpis" class="grid-5">
+          <div class="kpi-card"><div class="kpi-label">Chargement…</div><div class="kpi-value">—</div></div>
+        </div>
+
+        <!-- Courbe principale 3 modèles (entièrement visible au-dessus de 720 px) -->
+        <div class="card card-compact">
+          <div class="flex-between" style="margin-bottom: 4px;">
+            <div class="flex-row" style="gap: 8px;">
+              <h2 class="card-title">Performance Cumulée — Modèle Officiel vs 2 Benchmarks</h2>
+              <span id="ov-equity-subtitle" class="card-subtitle" style="margin: 0;">Base 1,00 · Zone bleue = Hors-échantillon (2019–2026) · J+1</span>
+            </div>
+            <span id="ov-period-badge" class="badge badge-tag">Totale (2001–2026)</span>
+          </div>
+          <div id="chart-ov-equity" class="lw-chart-host chart-box-hero"></div>
+        </div>
+
+        <!-- Below-the-fold (1 scroll) : Drawdown + Attribution PnL -->
+        <div class="grid-2" style="margin-top: 4px;">
+          <div class="card">
+            <h3 class="card-title">Courbe de Drawdown (Pertes depuis le sommet)</h3>
+            <p class="card-subtitle">Amplitude et durée des pertes cumulées sur la période affichée</p>
+            <div id="chart-ov-drawdown" class="lw-chart-host chart-box-sm" style="margin-top: 6px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="flex-between">
+              <div>
+                <h3 class="card-title">Décomposition PnL additif : Portage vs Spot</h3>
+                <p class="card-subtitle">Contributions cumulées brutes (Stratégie Combinée)</p>
+              </div>
+              <span id="ov-cost-pill" class="badge badge-short">Coûts : —</span>
+            </div>
+            <div id="chart-ov-attrib" class="lw-chart-host chart-box-sm" style="margin-top: 6px;"></div>
+          </div>
+        </div>
+
+        <!-- Tableau comparatif unique Calibration vs Hors-échantillon -->
+        <div class="card card-flush">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Tableau Comparatif — Calibration (2001–2018) vs Hors-échantillon (2019–2026)</h3>
+              <p class="card-subtitle">Modèle figé sans ré-optimisation face aux 2 benchmarks (convention ACT/365 &amp; années calendaires exactes)</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="quant-table">
+              <thead>
+                <tr>
+                  <th rowspan="2" style="vertical-align: bottom;">Modèle</th>
+                  <th colspan="4" class="text-center border-left">Calibration (IS · 2001–2018)</th>
+                  <th colspan="5" class="text-center border-left bg-oos-head">Hors-échantillon (OOS · 2019–2026)</th>
+                </tr>
+                <tr>
+                  <th class="text-right border-left">CAGR Net</th>
+                  <th class="text-right">Vol Ann.</th>
+                  <th class="text-right">Sharpe</th>
+                  <th class="text-right">Perte Max</th>
+                  <th class="text-right border-left bg-oos-head">CAGR Net</th>
+                  <th class="text-right bg-oos-head">Vol Ann.</th>
+                  <th class="text-right bg-oos-head">Sharpe</th>
+                  <th class="text-right bg-oos-head">Perte Max</th>
+                  <th class="text-right bg-oos-head">Asymétrie</th>
+                </tr>
+              </thead>
+              <tbody id="table-ov-is-oos-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- ONGLET 2 : PREUVE SCIENTIFIQUE (3 SOUS-VUES EN 1 CLIC)            -->
+      <!-- ================================================================= -->
+      <section id="tab-validation" class="hidden stack-md">
+        <div class="subnav-bar">
+          <div class="subnav-pills" role="tablist" aria-label="Sous-vues Preuve Scientifique">
+            <button type="button" class="subnav-btn active" data-val-view="sensitivity">A. Plateaux de Sensibilité</button>
+            <button type="button" class="subnav-btn" data-val-view="diversification">B. Diversification (1 → 2 → G10)</button>
+            <button type="button" class="subnav-btn" data-val-view="tail">C. Statistiques, Crises &amp; Risques Extrêmes</button>
+          </div>
+        </div>
+
+        <!-- Sous-vue A : Plateaux de Sensibilité -->
+        <div id="val-view-sensitivity" class="stack-sm">
+          <div class="takeaway-box">
+            <div>
+              <strong>Preuve anti-surapprentissage :</strong> un paramétrage robuste doit appartenir à un <strong>plateau stable</strong> en Calibration (2001–2018) et non à un pic isolé. La zone <code>L = 252j</code> et <code>α ∈ [0,50 ; 0,70]</code> forme un plateau homogène dont <code>α = 0,60 ★</code> maximise la régularité sur les blocs de 6 ans.
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="flex-between" style="padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px;">
+              <div>
+                <h3 class="card-title">Matrice de Sensibilité du Ratio de Sharpe — Calibration (2001–2018)</h3>
+                <p id="sharpe-matrix-subtitle" class="card-subtitle">Calibration stricte (2001–2018) · Cellule encadrée ★ = configuration retenue</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Vue Matrice Sharpe">
+                <button class="seg-btn active" data-matrix-view="lookback_vs_alpha">Horizon L &times; Poids α</button>
+                <button class="seg-btn" data-matrix-view="method_vs_alpha">Architecture &amp; Rebal. &times; α</button>
+              </div>
+            </div>
+
+            <div id="sharpe-matrix-loading" class="loading-state hidden">
+              <span class="spinner"></span>
+              <span>Calcul de la matrice de sensibilité (Calibration)…</span>
+            </div>
+
+            <!-- ID DOM CONTRACTUEL PRÉSERVÉ pour tests/test_tail_risk.py -->
+            <div id="chart-exp-sharpe-matrix" class="svg-chart-wrap svg-heatmap-wrap"></div>
+          </div>
+        </div>
+
+        <!-- Sous-vue B : Diversification 1 -> 2 -> G10 (sans doublon cartes/tableau) -->
+        <div id="val-view-diversification" class="hidden stack-md">
+          <div class="flex-between">
+            <div>
+              <h3 class="card-title" style="font-size: 16px;">Apport de la Diversification — De 1 Paire au Portefeuille G10</h3>
+              <p class="card-subtitle">Comparaison du même moteur Risk-Parity Dual selon l'étendue de l'univers de devises</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Période Diversification">
+              <button class="seg-btn active" data-prog-period="out_of_sample">Hors-échantillon (2019–2026)</button>
+              <button class="seg-btn" data-prog-period="in_sample">Calibration (2001–2018)</button>
+              <button class="seg-btn" data-prog-period="full">Totale (2001–2026)</button>
+            </div>
+          </div>
+
+          <div class="grid-12">
+            <div class="card span-8">
+              <h3 class="card-title">Courbes Cumulées selon la Taille d'Univers (1 Paire → 2 Paires → G10)</h3>
+              <p class="card-subtitle">Gain de régularité apporté par la diversification transversale sur 9 paires G10</p>
+              <div id="chart-prog-equity" class="lw-chart-host chart-box-sm" style="margin-top: 6px;"></div>
+            </div>
+            <div class="card span-4">
+              <h3 class="card-title">Décorrélation Portage vs Tendance</h3>
+              <p class="card-subtitle">Corrélation glissante 126j (2 paires vs G10)</p>
+              <div id="chart-prog-corr" class="lw-chart-host chart-box-sm" style="margin-top: 6px;"></div>
+            </div>
+          </div>
+
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Tableau Comparatif par Univers (1 Paire → 2 Paires → G10)</h3>
+                <p id="prog-table-subtitle" class="card-subtitle">Période affichée : Hors-échantillon (2019–2026)</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table">
+                <thead>
+                  <tr>
+                    <th>Univers</th>
+                    <th class="text-right">CAGR Net</th>
+                    <th class="text-right">Vol Ann.</th>
+                    <th class="text-right">Ratio de Sharpe</th>
+                    <th class="text-right">Perte Max</th>
+                    <th class="text-right">Asymétrie</th>
+                    <th class="text-right">Rotation Ann.</th>
+                    <th class="text-right">Corr. Portage / Tend.</th>
+                  </tr>
+                </thead>
+                <tbody id="table-prog-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sous-vue C : Statistiques, Crises & Risques Extrêmes -->
+        <div id="val-view-tail" class="hidden stack-md">
+          <div class="takeaway-box">
+            <div>
+              <strong>Pourquoi auditer les statistiques et risques extrêmes ?</strong> Le portage FX présente une asymétrie négative lors des phases de stress. Nous vérifions la significativité du Ratio de Sharpe (Lo 2002, JKM, Bootstrap 21j, DSR), l'apport mesuré du frein <code>max(EWMA 0,94, 60j)</code>, les queues de distribution et le comportement sur 6 crises historiques.
+            </div>
+          </div>
+
+          <!-- 1. Validation Statistique + DSR -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Inférence Statistique — Lo (2002), JKM, Bootstrap par Blocs (21j) &amp; DSR</h3>
+                <p class="card-subtitle">Significativité ajustée de l'asymétrie, des queues épaisses et des essais multiples en Calibration</p>
+              </div>
+              <div id="dsr-badges" class="flex-row"></div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Période</th>
+                    <th class="text-right">Obs.</th>
+                    <th class="text-right">Sharpe Ann.</th>
+                    <th class="text-right">t-stat Lo (p)</th>
+                    <th class="text-right">IC 95 %</th>
+                    <th class="text-right">ΔSR vs Portage (p JKM)</th>
+                    <th class="text-right">ΔSR vs Tendance (p JKM)</th>
+                    <th class="text-right">P(ΔSR ≤ 0) Boot.</th>
+                  </tr>
+                </thead>
+                <tbody id="table-stat-validation-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. Ablation formelle EWMA 0.94 (valeurs backend réelles uniquement) -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Ablation Formelle du Frein Asymétrique — max(EWMA 0,94, 60j) vs 60j seul</h3>
+                <p class="card-subtitle">Comparaison exacte calculée par le moteur sans seuil binaire (réduction de perte maximale et de durée)</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Période</th>
+                    <th class="text-right">Sharpe (EWMA)</th>
+                    <th class="text-right">Sharpe (60j)</th>
+                    <th class="text-right">CAGR (EWMA)</th>
+                    <th class="text-right">CAGR (60j)</th>
+                    <th class="text-right">Perte Max (EWMA)</th>
+                    <th class="text-right">Perte Max (60j)</th>
+                    <th class="text-right">Durée Max (EWMA vs 60j)</th>
+                    <th class="text-right">Ratio Durée</th>
+                  </tr>
+                </thead>
+                <tbody id="table-ewma-ablation-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 3. Graphiques Tail Risk (IDs DOM contractuels préservés) -->
+          <div class="grid-2">
+            <div class="card">
+              <h3 class="card-title">Pertes Journalières Extrêmes (VaR, CVaR, VaR CF &amp; Pire Jour)</h3>
+              <p class="card-subtitle">Période Totale (2001–2026) · Badges bleus = Stratégie Combinée</p>
+              <!-- ID DOM CONTRACTUEL PRÉSERVÉ -->
+              <div id="chart-exp-tail-bars" class="svg-chart-wrap" style="margin-top: 8px;"></div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Anatomie des Pertes (MDD, CDaR 95 %, Pire Mois &amp; Ulcer)</h3>
+              <p class="card-subtitle">Ampleur des pertes cumulées en crise et intensité sous l'eau</p>
+              <!-- ID DOM CONTRACTUEL PRÉSERVÉ -->
+              <div id="chart-exp-tail-dd" class="svg-chart-wrap" style="margin-top: 8px;"></div>
+            </div>
+          </div>
+
+          <!-- Tableau Tail Risk détaillé -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Synthèse Risques Extrêmes &amp; Régimes de Stress (Période Totale 2001–2026)</h3>
+                <p class="card-subtitle">Moments d'ordre supérieur, VaR Cornish-Fisher 99 % et résistance en stress de volatilité</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Stratégie</th>
+                    <th class="text-right">Asymétrie</th>
+                    <th class="text-right">Kurtosis excéd.</th>
+                    <th class="text-right">CVaR 99 %</th>
+                    <th class="text-right">VaR Cornish-Fisher 99 %</th>
+                    <th class="text-right">Ratio queue 95 %</th>
+                    <th class="text-right">Indice d'Ulcer</th>
+                    <th class="text-right">Krach Portage (5 %)</th>
+                    <th class="text-right">VIX &ge; 30 (Ann.)</th>
+                  </tr>
+                </thead>
+                <tbody id="table-val-tail-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 4. Fenêtres de crises historiques (SVG + Tableau) -->
+          <div class="card">
+            <div style="margin-bottom: 8px;">
+              <h3 class="card-title">Performance sur les 6 Fenêtres de Crises Historiques (2008–2024)</h3>
+              <p class="card-subtitle">Rendement cumulé comparé : Stratégie Combinée vs Portage Seul vs Tendance Seule</p>
+            </div>
+            <div id="chart-crisis-windows" class="svg-chart-wrap"></div>
+          </div>
+
+          <div class="card card-flush">
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Fenêtre de Crise</th>
+                    <th>Dates</th>
+                    <th class="text-right">Jours</th>
+                    <th class="text-right">Stratégie (Cum.)</th>
+                    <th class="text-right">Stratégie (MDD)</th>
+                    <th class="text-right">Pire 1j</th>
+                    <th class="text-right">Portage (Cum.)</th>
+                    <th class="text-right">Tendance (Cum.)</th>
+                  </tr>
+                </thead>
+                <tbody id="table-crisis-windows-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- ONGLET 3 : SIMULATEUR A/B (RÉPONSES Q&A & BACKTESTING QUOTIDIEN)  -->
+      <!-- ================================================================= -->
+      <section id="tab-simulator" class="hidden stack-sm">
+        <div class="card card-compact">
+          <div class="flex-between" style="padding-bottom: 8px; border-bottom: 1px solid var(--border);">
+            <div>
+              <h2 class="card-title" style="font-size: 15.5px;">Simulateur A/B — Analyse de Sensibilité &amp; Scénarios Q&amp;A</h2>
+              <p class="card-subtitle">Comparez en direct toute variante paramétrique face au modèle officiel figé (courbe en pointillés et pilules Δ).</p>
+            </div>
+            <div class="flex-row">
+              <button id="btn-export-sim-csv" type="button" class="btn btn-secondary">Exporter CSV ↓</button>
+              <button id="btn-reset-params" type="button" class="btn btn-secondary">Réinitialiser</button>
+              <button id="btn-run-backtest" type="button" class="btn btn-primary">
+                <span id="bt-spinner" class="spinner hidden"></span>
+                <span>Lancer la Simulation</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Presets Q&A 1 clic -->
+          <div class="preset-bar" role="group" aria-label="Scénarios Q&A rapides">
+            <span class="preset-label">Scénarios Q&amp;A :</span>
+            <button type="button" class="preset-chip active" data-preset="official">Modèle Officiel (α=0,60)</button>
+            <button type="button" class="preset-chip" data-preset="high_cost">Stress Coûts (10 bps)</button>
+            <button type="button" class="preset-chip" data-preset="carry_only">Portage Pur (α=1,0)</button>
+            <button type="button" class="preset-chip" data-preset="mom_only">Tendance Pure (α=0,0)</button>
+            <button type="button" class="preset-chip" data-preset="vol_60d_only">Sans Frein EWMA (60j seul)</button>
+          </div>
+
+          <!-- 5 Leviers principaux visibles + 4 paramètres avancés repliables -->
+          <form id="backtest-form">
+            <div class="form-grid-5">
+              <div class="field">
+                <label for="param-stage">Univers FX</label>
+                <select id="param-stage">
+                  <option value="stage_c" selected>G10 (9 paires)</option>
+                  <option value="stage_b">2 Paires (EUR + JPY)</option>
+                  <option value="stage_a">1 Paire (EUR/USD)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="param-alpha">Poids Portage α : <strong id="param-alpha-val" class="num">0.60</strong></label>
+                <input id="param-alpha" type="range" min="0" max="1" step="0.05" value="0.60" />
+              </div>
+
+              <div class="field">
+                <label for="param-lookback">Horizon Tendance L</label>
+                <select id="param-lookback">
+                  <option value="21">21j (1 mois)</option>
+                  <option value="63">63j (3 mois)</option>
+                  <option value="126">126j (6 mois)</option>
+                  <option value="252" selected>252j (12 mois)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="param-tc-bps">Frais (bps)</label>
+                <input id="param-tc-bps" type="number" min="0" max="20" step="0.5" value="2" />
+              </div>
+
+              <div class="field">
+                <label for="param-asym-vol">Frein Volatilité</label>
+                <label class="checkbox-row" title="Prend max(EWMA RiskMetrics λ=0,94, covariance 60j)">
+                  <input id="param-asym-vol" type="checkbox" checked />
+                  <span>max(EWMA 0,94, 60j)</span>
+                </label>
+              </div>
+            </div>
+
+            <details class="advanced-params">
+              <summary>Paramètres avancés (Méthode G10, Rebalancement, Buffer, Volatilité cible)</summary>
+              <div class="form-grid-4">
+                <div class="field">
+                  <label for="param-g10-method">Architecture G10</label>
+                  <select id="param-g10-method">
+                    <option value="risk_parity_dual" selected>Risk-Parity Dual (Panier G10)</option>
+                    <option value="top_bottom">Top 3 / Bottom 3 (Neutre USD)</option>
+                    <option value="continuous">Z-Score Continu (Neutre USD)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="param-rebal">Rebalancement</label>
+                  <select id="param-rebal">
+                    <option value="monthly">Mensuel</option>
+                    <option value="weekly" selected>Hebdomadaire</option>
+                    <option value="daily">Journalier</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="param-buffer">Buffer anti-rotation (Δw)</label>
+                  <input id="param-buffer" type="number" min="0" max="0.30" step="0.01" value="0.05" />
+                </div>
+
+                <div class="field">
+                  <label for="param-vol-target">Volatilité Cible (%)</label>
+                  <input id="param-vol-target" type="number" min="2" max="25" step="1" value="8" />
+                </div>
+              </div>
+            </details>
+          </form>
+        </div>
+
+        <!-- Bannière écart vs Modèle Officiel -->
+        <div id="sim-diff-banner" class="sim-diff-banner hidden"></div>
+
+        <!-- Sélecteur de période -->
+        <div class="flex-between">
+          <div class="card-subtitle" style="margin: 0; font-weight: 600; color: var(--ink-secondary);">
+            Résultats comparatifs (Actif vs Officielle en pointillés)
+          </div>
+          <div class="segmented" role="group" aria-label="Période Simulateur">
+            <button class="seg-btn active" data-exp-period="full">Totale (2001–2026)</button>
+            <button class="seg-btn" data-exp-period="in_sample">Calibration (2001–2018)</button>
+            <button class="seg-btn" data-exp-period="out_of_sample">Hors-échantillon (2019–2026)</button>
+          </div>
+        </div>
+
+        <div id="sim-results-wrap" class="sim-results-wrap stack-sm">
+          <div id="sim-loading-overlay" class="sim-loading-overlay hidden">
+            <div class="sim-loading-card">
+              <span class="spinner"></span>
+              <span>Recalcul du backtest sur 25 ans de données quotidiennes…</span>
+            </div>
+          </div>
+
+          <!-- 5 KPIs avec pilules Δ -->
+          <div id="explorer-kpis" class="grid-5"></div>
+
+          <!-- Courbe d'équité + Courbe de Drawdown comparées -->
+          <div class="grid-12">
+            <div class="card span-7">
+              <div class="flex-between" style="margin-bottom: 4px;">
+                <div>
+                  <h3 class="card-title">Trajectoire Simulée vs Modèle Officiel</h3>
+                  <p id="exp-equity-subtitle" class="card-subtitle">Base 1,00 · Net de frais</p>
+                </div>
+                <span id="exp-period-badge" class="badge badge-tag">Totale (2001–2026)</span>
+              </div>
+              <div id="chart-exp-equity" class="lw-chart-host chart-box-sm"></div>
+            </div>
+
+            <div class="card span-5">
+              <div style="margin-bottom: 4px;">
+                <h3 class="card-title">Drawdown Comparé — Actif vs Officielle</h3>
+                <p class="card-subtitle">Amplitude des pertes depuis le sommet (%)</p>
+              </div>
+              <div id="chart-exp-drawdown" class="lw-chart-host chart-box-sm"></div>
+            </div>
+          </div>
+
+          <!-- Tableau 3 modèles -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Synthèse de la Simulation Active — 3 Modèles</h3>
+                <p id="exp-table-subtitle" class="card-subtitle">Période affichée : Totale (2001–2026)</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Modèle</th>
+                    <th class="text-right">CAGR Net</th>
+                    <th class="text-right">CAGR Brut</th>
+                    <th class="text-right">Vol Ann.</th>
+                    <th class="text-right">Sharpe</th>
+                    <th class="text-right">Perte Max</th>
+                    <th class="text-right">Asymétrie</th>
+                    <th class="text-right">Rotation</th>
+                    <th class="text-right">PnL Spot</th>
+                    <th class="text-right">PnL Portage</th>
+                    <th class="text-right">Coûts</th>
+                  </tr>
+                </thead>
+                <tbody id="table-exp-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- ONGLET 4 : DESK & ORDRES DU JOUR (HORS-LIGNE PAR DÉFAUT)          -->
+      <!-- ================================================================= -->
+      <section id="tab-desk" class="hidden stack-md">
+        <!-- En-tête opérationnel -->
+        <div class="card card-compact flex-between">
+          <div>
+            <div class="flex-row" style="margin-bottom: 4px;">
+              <h2 class="card-title" style="font-size: 16px;">Portefeuille Cible G10 — Ordres du Jour &amp; Suivi Paper Trading</h2>
+              <span id="desk-mode-badge" class="badge badge-cached">CACHE HORS-LIGNE</span>
+              <span id="desk-logged-badge" class="badge badge-live hidden">Déjà enregistré</span>
+            </div>
+            <p id="paper-status-line" class="card-subtitle">
+              Chargement instantané depuis le cache local (garde-fou strict <code>date &lt; today_utc</code>)…
+            </p>
+          </div>
+
+          <div class="flex-row">
+            <label class="capital-input-group" title="Capital de référence utilisé pour calculer les ordres en USD">
+              <span>Capital USD</span>
+              <input id="desk-capital-usd" type="number" min="1000" step="10000" value="100000" class="num" />
+            </label>
+            <button id="btn-desk-refresh" type="button" class="btn btn-secondary" title="Télécharger les dernières clôtures en direct (FRED/BIS/Yahoo)">
+              <span id="desk-refresh-spinner" class="spinner hidden"></span>
+              <span>Actualiser en direct</span>
+            </button>
+            <a id="btn-export-csv" href="/api/paper-trade/export-csv" class="btn btn-secondary">
+              Exporter CSV ↓
+            </a>
+            <button id="btn-paper-record" type="button" class="btn btn-emerald">
+              <span id="paper-record-spinner" class="spinner hidden"></span>
+              <span>Enregistrer au Journal</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 5 KPIs Opérationnels -->
+        <div id="paper-kpis" class="grid-5"></div>
+
+        <!-- Poids Cibles SVG + Carnet d'ordres 8 colonnes (zéro scroll horizontal à 1280 px) -->
+        <div class="grid-12">
+          <div class="card span-4">
+            <h3 class="card-title">Allocation Cible G10 (Long vs Short)</h3>
+            <p id="desk-weights-subtitle" class="card-subtitle">Poids finaux après Risk-Parity Dual et ciblage de volatilité…</p>
+            <div id="chart-paper-weights" class="svg-chart-wrap" style="margin-top: 8px;"></div>
+          </div>
+
+          <div class="card card-flush span-8">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Carnet d'Ordres — Positions &amp; Delta vs Séance Précédente</h3>
+                <p id="paper-signals-subtitle" class="card-subtitle">Comparaison à la dernière séance antérieure enregistrée</p>
+              </div>
+              <span id="desk-rebal-summary" class="badge badge-tag">—</span>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table desk-blotter-table">
+                <thead>
+                  <tr>
+                    <th>Devise</th>
+                    <th class="text-right">Spot</th>
+                    <th class="text-right">Portage / Tendance</th>
+                    <th class="text-right">Poids Cible</th>
+                    <th class="text-right">Poids Préc.</th>
+                    <th class="text-right">Ordre Δw</th>
+                    <th class="text-right">Ordre ($)</th>
+                    <th class="text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="table-paper-signals-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Historique des opérations / rebalancements reconstitués depuis le début du journal -->
+        <div class="card card-flush">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Historique des Opérations (Ouverture &amp; Rebalancements)</h3>
+              <p class="card-subtitle">Mouvements effectifs (<code>|Δ Poids| &gt; 0,01 %</code>) et montants en USD reconstitués depuis la première séance du journal</p>
+            </div>
+            <span id="paper-ops-count" class="badge badge-tag">0 opération</span>
+          </div>
+          <div class="table-wrap table-scroll-y">
+            <table class="quant-table compact-table">
+              <thead>
+                <tr>
+                  <th>Date Opération</th>
+                  <th>Événement</th>
+                  <th>Devise</th>
+                  <th class="text-center">Action</th>
+                  <th class="text-right">Ancien Poids</th>
+                  <th class="text-right">Nouveau Poids</th>
+                  <th class="text-right">Δ Poids</th>
+                  <th class="text-right">Ordre USD</th>
+                </tr>
+              </thead>
+              <tbody id="table-paper-ops-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Historique du journal CSV borné verticalement -->
+        <div class="card card-flush">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Historique du Journal Paper Trading</h3>
+              <p class="card-subtitle">Enregistrements idempotents stockés dans <code>data/paper_trading_log.csv</code></p>
+            </div>
+            <span id="paper-log-count" class="badge badge-tag">0 entrée</span>
+          </div>
+          <div class="table-wrap table-scroll-y">
+            <table class="quant-table compact-table">
+              <thead>
+                <tr>
+                  <th>Date Signal</th>
+                  <th>Rebalancement</th>
+                  <th>Source Spot</th>
+                  <th class="text-right">Levier</th>
+                  <th class="text-right">EUR</th>
+                  <th class="text-right">GBP</th>
+                  <th class="text-right">AUD</th>
+                  <th class="text-right">NZD</th>
+                  <th class="text-right">JPY</th>
+                  <th class="text-right">CHF</th>
+                  <th class="text-right">CAD</th>
+                  <th class="text-right">SEK</th>
+                  <th class="text-right">NOK</th>
+                </tr>
+              </thead>
+              <tbody id="table-paper-log-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- ONGLET 5 : GENÈSE, MÉTHODE, AUDIT & LIMITES (4 SOUS-VUES)         -->
+      <!-- ================================================================= -->
+      <section id="tab-methodology" class="hidden stack-md">
+        <div class="subnav-bar">
+          <div class="subnav-pills" role="tablist" aria-label="Sous-vues Genèse et Méthode">
+            <button type="button" class="subnav-btn active" data-meth-view="genesis">A. Genèse &amp; Parcours (EXP-01 → 12)</button>
+            <button type="button" class="subnav-btn" data-meth-view="equations">B. Théorie &amp; Équations</button>
+            <button type="button" class="subnav-btn" data-meth-view="audit">C. Données, Causalité &amp; Production</button>
+            <button type="button" class="subnav-btn" data-meth-view="limits">D. Bilan, Limites &amp; Pistes</button>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- 5.A : GENÈSE & PARCOURS DE RECHERCHE (EXP-01 -> EXP-12)         -->
+        <!-- =============================================================== -->
+        <div id="meth-view-genesis" class="stack-md">
+          <div class="takeaway-box">
+            <div>
+              <strong>Démarche scientifique itérative :</strong> la stratégie finale est l'aboutissement de <strong>12 expériences documentées</strong> (<code>EXP-01 → EXP-12</code>). Chaque choix d'architecture ou d'hyperparamètre a été tranché en <strong>Calibration stricte (2001–2018)</strong>, en assumant l'abandon des pistes sur-apprises ou redondantes avant toute lecture Hors-échantillon (2019–2026).
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card accent">
+              <div class="kpi-label"><span>Expériences tracées</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-total" class="kpi-value">12</span></div>
+              <div class="kpi-note">Registre CSV EXP-01 → EXP-12</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Décisions retenues</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-retenu" class="kpi-value val-pos">6</span></div>
+              <div class="kpi-note">G10, Risk-Parity, Stabilité, ACT/365</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Pistes arrêtées / remplacées</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-stopped" class="kpi-value val-neg">6</span></div>
+              <div id="meth-kpi-stopped-note" class="kpi-note">3 arrêtées · 3 remplacées</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Discipline IS / OOS</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-discipline" class="kpi-value">2001–2018</span></div>
+              <div class="kpi-note">Paramètres figés · 0 réglage OOS</div>
+            </div>
+          </div>
+
+          <!-- Frise chronologique en 5 étapes -->
+          <div class="card">
+            <div style="margin-bottom: 10px;">
+              <h2 class="card-title" style="font-size: 15px;">Genèse en 5 Étapes — De l'Intuition Économique au Moteur de Production</h2>
+              <p class="card-subtitle">Progression chronologique alignée avec le README académique et le notebook <code>research/strategy_research.ipynb</code></p>
+            </div>
+            <div class="meth-timeline">
+              <div class="meth-stage-card">
+                <span class="meth-stage-num">Étape 1 · Données</span>
+                <h4>FRED H.10 &amp; Taux FRED/BIS</h4>
+                <p>Élimination des <em>bad ticks</em> Yahoo (<code>NOK +39,35 %</code>) et des taux OCDE 3M gelés ; lags causaux <code>+1j</code> / <code>+2m</code>.</p>
+              </div>
+              <div class="meth-stage-card">
+                <span class="meth-stage-num">Étape 2 · Univers</span>
+                <h4>1 → 2 → 9 paires G10</h4>
+                <p>Diversification IS : Sharpe <code>+0,143 → +0,301 → +0,666</code>, perte maximale réduite de <code>−43,3 %</code> à <code>−24,0 %</code>.</p>
+              </div>
+              <div class="meth-stage-card">
+                <span class="meth-stage-num">Étape 3 · Architecture</span>
+                <h4>Risk-Parity Dual (10 dev.)</h4>
+                <p>Portage symétrique 10 devises G10 (USD inclus, <code>w_USD = −Σw</code>) + TSMOM 12M cohérent sur l'exposition dollar.</p>
+              </div>
+              <div class="meth-stage-card">
+                <span class="meth-stage-num">Étape 4 · Calibration IS</span>
+                <h4>Stabilité 3×6a &amp; Rejets</h4>
+                <p>Rejet formel du filtre binaire (<code>p = 0,597</code> hors GFC), abandon d'<code>α = 0,70</code>, du Walk-Forward dynamique et de <code>Multi</code>.</p>
+              </div>
+              <div class="meth-stage-card meth-stage-final">
+                <span class="meth-stage-num">Étape 5 · Refonte &amp; Prod</span>
+                <h4>ACT/365, EWMA 0,94 &amp; Live</h4>
+                <p>Correction du biais <code>/252</code> (<code>+3,46 %</code> relatif vs <code>ACT/365</code>, ≈ <code>+20 bps/an</code> CAGR), frein <code>max(EWMA, 60j)</code>, <code>main.py</code> autonome &amp; audit 20j.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ce qui a été arrêté ou remplacé -->
+          <div class="card">
+            <div style="margin-bottom: 10px;">
+              <h3 class="card-title" style="font-size: 15px;">Ce qui a été testé, arrêté ou remplacé (et pourquoi)</h3>
+              <p class="card-subtitle">Synthèse transparente des impasses méthodologiques écartées avant validation Hors-échantillon</p>
+            </div>
+            <div class="meth-stopped-grid">
+              <div class="meth-stopped-item">
+                <div class="meth-stopped-head">
+                  <span class="badge badge-short">ARRÊTÉ</span>
+                  <strong>Filtre de régime binaire (vol 20j/252j &gt; 1,5)</strong>
+                </div>
+                <p>Actif <strong>121 / 4 696 j</strong> IS (<code>2,58 %</code>) dont <strong>53 j</strong> en 2008–2009 (<code>ΔSR +0,763</code>) ; nul sur les 16 autres années IS (<code>ΔSR +0,015</code>, <code>p = 0,597</code>). Sur-apprentissage manifeste, confirmé en OOS (<code>+0,515</code> à <code>α = 0,60</code>, <code>+0,512</code> pour l'argmax <code>α = 0,70</code> vs <code>+0,562</code> sans filtre).</p>
+              </div>
+              <div class="meth-stopped-item">
+                <div class="meth-stopped-head">
+                  <span class="badge badge-cached">REMPLACÉ</span>
+                  <strong>Spot Yahoo &amp; Taux mensuels OCDE 3M</strong>
+                </div>
+                <p>Yahoo produisait un <em>bad tick</em> <code>NOK +39,35 % / −34,22 %</code> le 20/03/2020 et les taux mensuels OCDE 3M présentaient des séries EUR/GBP gelées en 2026 + un trou USD en 2020-04 → migrés vers FRED H.10 et FRED/BIS quotidiens.</p>
+              </div>
+              <div class="meth-stopped-item">
+                <div class="meth-stopped-head">
+                  <span class="badge badge-short">ARRÊTÉ</span>
+                  <strong>Horizons courts &amp; Multi(63/126/252)</strong>
+                </div>
+                <p>Les horizons <code>21j–126j</code> dégradent le Sharpe IS et montent la rotation jusqu'à <code>30,4×</code> ; en phase intermédiaire pré-ACT/365, le composite <code>Multi(63/126/252)</code> a été écarté par parcimonie (<code>L = 252j</code> verrouillé a priori).</p>
+              </div>
+              <div class="meth-stopped-item">
+                <div class="meth-stopped-head">
+                  <span class="badge badge-short">ARRÊTÉ</span>
+                  <strong>Top-Bottom, Continuous &amp; Walk-Forward α</strong>
+                </div>
+                <p><code>top_bottom</code> (<code>+0,281</code>, rotation <code>22,3×</code>), <code>continuous</code> (<code>+0,463</code>, neutre USD) et la ré-optimisation dynamique Walk-Forward d'<code>α</code> (<code>+0,20</code> vs <code>+0,30</code> figé sur 2011–2026) réduisent la robustesse.</p>
+              </div>
+              <div class="meth-stopped-item">
+                <div class="meth-stopped-head">
+                  <span class="badge badge-cached">CORRIGÉ</span>
+                  <strong>Convention /252, Vol 60j seule &amp; α = 0,70</strong>
+                </div>
+                <p>Le diviseur <code>/252</code> créait <code>+3,46 %</code> de sur-accumulation relative du portage vs <code>ACT/365</code> (<code>+3,53 %</code> vs année 365,25 j, soit ≈ <code>+20 bps/an</code> de CAGR net) ; <code>α = 0,70</code> (<code>3/6</code> blocs 3a) a été remplacé par <code>α = 0,60</code> (<code>4/6</code> blocs, rang n°1) avec frein <code>max(EWMA 0,94, 60j)</code>.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Registre complet EXP-01 -> EXP-12 filtrable -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Registre Complet des Expériences (<code>research/experiment_registry.csv</code>)</h3>
+                <p class="card-subtitle">Traçabilité exhaustive servie hors-ligne par <code>GET /api/methodology/experiments</code></p>
+              </div>
+              <div class="segmented" role="group" aria-label="Filtrer les expériences">
+                <button type="button" class="seg-btn active" data-exp-filter="all">Tout (12)</button>
+                <button type="button" class="seg-btn" data-exp-filter="retenu">Retenu (6)</button>
+                <button type="button" class="seg-btn" data-exp-filter="stopped">Arrêté / Remplacé (6)</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table meth-wrap-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Phase</th>
+                    <th>Hypothèse &amp; Variantes testées</th>
+                    <th>Critère IS</th>
+                    <th>Statut</th>
+                    <th>Décision &amp; Justification</th>
+                    <th>OOS</th>
+                  </tr>
+                </thead>
+                <tbody id="meth-exp-table-body">
+                  <tr><td colspan="7" class="text-center val-muted">Chargement du registre des expériences…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- 5.B : THÉORIE ÉCONOMIQUE, ÉQUATIONS EXACTES & PARAMÈTRES FIGÉS  -->
+        <!-- =============================================================== -->
+        <div id="meth-view-equations" class="hidden stack-md">
+          <div class="takeaway-box">
+            <div>
+              <strong>Complémentarité économique :</strong> associer le <strong>Portage G10</strong> (prime de risque de liquidité / violation empirique de l'UIP) et la <strong>Tendance 12M</strong> (cycles monétaires persistants) exploite deux moteurs faiblement corrélés (corrélation totale observée : <strong id="meth-eq-corr">+0,150</strong> sur 25,9 ans).
+            </div>
+          </div>
+
+          <!-- Fondements économiques -->
+          <div class="grid-2">
+            <div class="card meth-theory-card meth-theory-carry">
+              <div class="flex-between" style="margin-bottom: 6px;">
+                <h3 class="card-title">Facteur 1 — Portage G10 (Carry Trade, α = 0,60)</h3>
+                <span class="badge badge-cached">Fama (1984) · Brunnermeier (2008)</span>
+              </div>
+              <p class="meth-prose">
+                Alors que la <strong>Parité Couverte (CIP)</strong> est vérifiée par arbitrage, la <strong>Parité Non Couverte (UIP)</strong> échoue empiriquement (<em>Forward Premium Puzzle</em>, Fama 1984 : <code>β &lt; 1</code>). Les devises à taux élevés ne se déprécient pas suffisamment pour annuler le différentiel de taux.
+              </p>
+              <p class="meth-prose" style="margin-top: 6px;">
+                <strong>Profil de risque :</strong> rendement régulier en régime calme, mais asymétrie négative lors des débouclages de liquidité (<em>crash risk</em>, Brunnermeier, Nagel &amp; Pedersen 2008).
+              </p>
+            </div>
+
+            <div class="card meth-theory-card meth-theory-mom">
+              <div class="flex-between" style="margin-bottom: 6px;">
+                <h3 class="card-title">Facteur 2 — Tendance 12M (TSMOM, 1 − α = 0,40)</h3>
+                <span class="badge badge-long">Moskowitz, Ooi &amp; Pedersen (2012)</span>
+              </div>
+              <p class="meth-prose">
+                Les banques centrales ajustent leurs taux directeurs par cycles graduels de plusieurs trimestres, générant une autocorrélation directionnelle persistante sur les indices de rendement total (<strong>TRI</strong>) à horizon <strong>12 mois (252 j.o.)</strong>.
+              </p>
+              <p class="meth-prose" style="margin-top: 6px;">
+                <strong>Rôle en portefeuille :</strong> amortisseur directionnel lors des chocs macro prolongés (COVID-19 2020, cycle de resserrement 2022–2023), réduisant le drawdown et le risque extrême du Portage pur.
+              </p>
+            </div>
+          </div>
+
+          <!-- Pipeline mathématique exact en 4 étapes -->
+          <div class="card stack-sm">
+            <div>
+              <h3 class="card-title" style="font-size: 15px;">Spécification Mathématique Complète (4 Étapes Exactes du Moteur <code>src/</code>)</h3>
+              <p class="card-subtitle">Équations fidèles ligne à ligne à <code>src/signals.py</code>, <code>src/portfolio.py</code> et <code>src/backtester.py</code></p>
+            </div>
+            <div class="grid-2">
+              <div class="meth-step-card">
+                <div class="meth-step-title"><span class="meth-step-badge">1</span> Standardisation <code>XXX/USD</code> &amp; Rendement <code>ACT/365</code></div>
+                <p class="meth-step-note">Inversion <code>1 / S</code> des 5 paires cotées <code>USD/XXX</code> et accrual exact sur jours calendaires <code>Δt_cal</code> (indépendant du décalage d'exécution <code>J+1</code>).</p>
+                <div class="formula-box">S_XXX/USD = 1 / S_USD/XXX  pour i ∈ {JPY, CHF, CAD, SEK, NOK}<br/>R_total(i, t) = [S(i, t) / S(i, t−1) − 1] + [r(i, t−1) − r_USD(t−1)] · Δt_cal / 365</div>
+              </div>
+
+              <div class="meth-step-card">
+                <div class="meth-step-title"><span class="meth-step-badge">2</span> Deux Poches Factorielles Ciblées à 8 % (Risk-Parity Dual)</div>
+                <p class="meth-step-note">Portage sur <strong>10 devises G10</strong> (USD inclus, écrêté <code>[−3, +3]</code>, pondéré par <code>1 / σ_i,panier</code> puis recentré sur les 10 devises <code>Σ_10 = 0</code>) ; TSMOM 12M sur <strong>TRI</strong> avec mise à l'échelle <code>√(252 / 260,89)</code>.</p>
+                <div class="formula-box">w_C(i) ∝ [clip(Z_xs(r_1..10), −3, +3) / σ_i,panier] − μ_10(Z/σ)   (Σ_10 w = 0 ⇒ w_USD = −Σ_9 w_i)<br/>w_M(i) ∝ tanh(R_TRI,252(i) / (σ_i · √(252 / 260,89))) / σ_i   (vol 8 % / poche)</div>
+              </div>
+
+              <div class="meth-step-card">
+                <div class="meth-step-title"><span class="meth-step-badge">3</span> Combinaison &amp; Double Ciblage <code>9×9</code> (EWMA <code>0,94</code>)</div>
+                <p class="meth-step-note">Après fusion <code>0,60·w_C + 0,40·w_M</code>, un second ciblage sur matrice de covariance <code>9×9</code> applique le frein asymétrique RiskMetrics plafonné à <code>4,0×</code>.</p>
+                <div class="formula-box">w_comb = 0,60 · w_C + 0,40 · w_M   ;   σ_p = √(w' Σ w · 260,8929)<br/>σ_eff(t) = max(σ_EWMA(0,94), σ_60j)  ⇒  w_cible = w_comb · min(8 % / σ_eff ; 4,0 / Σ|w_comb|)</div>
+              </div>
+
+              <div class="meth-step-card">
+                <div class="meth-step-title"><span class="meth-step-badge">4</span> Rebalancement Vendredi, Buffer <code>0,05</code> &amp; PnL <code>J+1</code></div>
+                <p class="meth-step-note">Décision chaque vendredi, bande morte causale <code>|w_cible − w_préc| ≥ 0,05</code> par devise, exécution stricte <code>J+1</code> (<code>w(t−1)</code>) et frais <code>2 bps</code>.</p>
+                <div class="formula-box">Δw_i(t) = w_final(i, t−1) − w_final(i, t−2)<br/>PnL_net(t) = Σ_i w_final(i, t−1) · R_total(i, t) − 2 bps · Σ_i |Δw_i(t)|</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tableau des paramètres figés -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Paramètres Figés de la Stratégie (<code>src/config.py</code>)</h3>
+                <p class="card-subtitle">Distinction explicite entre conventions verrouillées <em>a priori</em> et choix calibrés en In-Sample (2001–2018)</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table meth-wrap-table">
+                <thead>
+                  <tr>
+                    <th>Paramètre</th>
+                    <th>Valeur Figée</th>
+                    <th>Origine</th>
+                    <th>Justification Scientifique</th>
+                  </tr>
+                </thead>
+                <tbody id="meth-params-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- 5.C : DONNÉES, AUDIT QUALITÉ, CAUSALITÉ & PRODUCTION            -->
+        <!-- =============================================================== -->
+        <div id="meth-view-audit" class="hidden stack-md">
+          <div class="takeaway-box">
+            <div>
+              <strong>Garantie anti-look-ahead vérifiée à deux niveaux :</strong> (1) choc futur massif à <code>T+1</code> produisant <strong>0,00e+00</strong> d'écart sur les poids et PnL <code>≤ T</code> ; (2) audit non tautologique du journal Paper Trading sur <strong>vintages figées</strong> étendues par le futur (écart <code>&lt; 1e-12</code>).
+            </div>
+          </div>
+
+          <!-- 4 KPIs Live /api/health + /api/paper-trade/audit -->
+          <div class="grid-4">
+            <div class="kpi-card accent">
+              <div class="kpi-label"><span>Couverture Historique</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-coverage" class="kpi-value">1999 → 2026</span></div>
+              <div id="meth-kpi-coverage-note" class="kpi-note">Séries officielles FRED H.10 &amp; BIS</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>NaN post-2001 (Spot / Taux)</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-nans" class="kpi-value val-pos">0 / 0</span></div>
+              <div id="meth-kpi-nans-note" class="kpi-note">9 devises G10 · 0 série périmée</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Journal Paper Trading</span></div>
+              <div class="kpi-value-row"><span id="meth-kpi-paper-days" class="kpi-value">20 j · 5 rebal.</span></div>
+              <div id="meth-kpi-paper-days-note" class="kpi-note">Vintages figées · Cible ≥ 5 j</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Écart Causalité Vintage</span></div>
+              <div class="kpi-value-row">
+                <span id="meth-kpi-causality" class="kpi-value val-pos">—</span>
+                <span id="meth-kpi-causality-badge" class="kpi-delta delta-pos">AUDIT…</span>
+              </div>
+              <div id="meth-kpi-causality-note" class="kpi-note">Tolérance &lt; 1e-12 · Réconciliation source</div>
+            </div>
+          </div>
+
+          <!-- Tableau Audit Qualité pleine largeur -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Audit Qualité des Données — Sources Abandonnées vs Pipeline Retenu (FRED H.10 &amp; BIS)</h3>
+                <p class="card-subtitle">Contrôles numériques vérifiés directement sur <code>data/processed/</code> et <code>tests/check_data.py</code></p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table meth-wrap-table">
+                <thead>
+                  <tr>
+                    <th>Contrôle &amp; Série</th>
+                    <th>Source Abandonnée (Yahoo / OCDE 3M)</th>
+                    <th>Pipeline Retenu (FRED H.10 / BIS)</th>
+                    <th>Impact Quantitatif</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight: 600; color: var(--ink);">NOK/USD le 20/03/2020 (<code>DEXNOUS</code>)</td>
+                    <td class="num val-neg">+39,35 % puis −34,22 % (bad tick)</td>
+                    <td id="audit-nok-fred" class="num val-pos" style="font-weight: 600;">−3,64 % (FRED H.10)</td>
+                    <td>Supprime la corruption du TSMOM 12M et de l'asymétrie</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: 600; color: var(--ink);">JPY/USD 2022–2024 (<code>DEXJPUS</code>, <code>1/S</code>)</td>
+                    <td class="num">−26,66 %</td>
+                    <td id="audit-jpy-fred" class="num val-pos" style="font-weight: 600;">−26,75 % (cohérent)</td>
+                    <td>Valide le sens d'inversion <code>USD/XXX → XXX/USD</code></td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: 600; color: var(--ink);">Taux courts (<code>DFF</code>, <code>ECBDFR</code>, <code>IUDSOIA</code>, BIS)</td>
+                    <td class="val-neg">OCDE 3M mensuel (EUR/GBP gelés 2026 ; trou USD 2020-04)</td>
+                    <td class="val-pos" style="font-weight: 600;">FRED + BIS <code>WS_CBPOL</code> quotidiens (+1j ouvré)</td>
+                    <td>0 série périmée ; causalité vérifiée sur <code>ECBDFR</code></td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: 600; color: var(--ink);">Repli taux JPY (périodes QE BoJ)</td>
+                    <td class="val-neg">Trou interne brut de 1 298 j.o.</td>
+                    <td class="val-pos" style="font-weight: 600;"><code>IRSTCI01JPM156N</code> mensuel (+2 mois)</td>
+                    <td>Trou résiduel ramené à 1 j.o. ; décalage prouvé au 01/03/2016</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: 600; color: var(--ink);">Convention d'accumulation Portage</td>
+                    <td class="val-neg">Diviseur naïf <code>/252</code> sur 260,89 j.o./an</td>
+                    <td class="val-pos" style="font-weight: 600;"><code>ACT/365</code> exact (<code>Δt_cal / 365</code>) &amp; 365,25 j/an</td>
+                    <td>Élimine <code>+3,46 %</code> de sur-accumulation relative du portage vs <code>ACT/365</code> (<code>+3,53 %</code> vs 365,25 j ; ≈ <code>+20 bps/an</code> de CAGR net)</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: 600; color: var(--ink);">Alignement calendrier &amp; Clôtures live</td>
+                    <td>Jours fériés asymétriques / risque intraday</td>
+                    <td class="val-pos" style="font-weight: 600;"><code>.ffill()</code> borné (<code>.bfill()</code> interdit) · <code>date &lt; today_utc</code></td>
+                    <td>Aucune bougie intraday ni donnée future en production</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Architecture de Production -->
+          <div class="card stack-sm">
+            <div class="flex-between">
+              <div>
+                <h3 class="card-title" style="font-size: 15px;">Architecture de Production Autonome (<code>main.py</code> &amp; <code>tests/</code>)</h3>
+                <p class="card-subtitle">Exécution reproductible 100 % hors-ligne, exports CSV UTF-8 BOM et suite de vérification automatisée</p>
+              </div>
+              <span class="badge badge-long">Reproductible Hors-Ligne</span>
+            </div>
+            <div class="grid-4">
+              <div class="meth-prod-step">
+                <strong>1. Flux unique</strong>
+                <span><code>build_live_dataset</code> : cache FRED/BIS + clôtures <code>&lt; today_utc</code> (repli local sûr).</span>
+              </div>
+              <div class="meth-prod-step">
+                <strong>2. Moteur figé</strong>
+                <span><code>_run_frozen_portfolio</code> : paramètres verrouillés dans <code>src/config.py</code>.</span>
+              </div>
+              <div class="meth-prod-step">
+                <strong>3. Invariants</strong>
+                <span>Zéro NaN, zéro bougie intraday, levier brut <code>≤ 4,0×</code> avant toute écriture.</span>
+              </div>
+              <div class="meth-prod-step">
+                <strong>4. Livrables &amp; Vintages</strong>
+                <span><code>outputs/*.csv</code> + journal idempotent 20j (60 fichiers <code>paper_vintages/</code>).</span>
+              </div>
+            </div>
+            <div class="meth-cmd-bar">
+              <code>python main.py --offline --capital 100000 --no-record</code>
+              <code>python main.py --audit</code>
+              <code>python -m tests.check_data</code>
+              <code>pytest -v</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- 5.D : BILAN, LIMITES ASSUMÉES, PISTES & RÉGIMES VIX             -->
+        <!-- =============================================================== -->
+        <div id="meth-view-limits" class="hidden stack-md">
+          <div class="takeaway-box">
+            <div>
+              <strong>En bref :</strong> le modèle est robuste sur 25 ans, mais l'échantillon OOS est court, la queue gauche reste épaisse et les coûts sont simplifiés. Chaque limite est associée ci-dessous à sa piste de correction.
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Sharpe OOS (<span id="meth-oos-years">7,89</span> ans)</span></div>
+              <div class="kpi-value-row"><span id="meth-oos-sr" class="kpi-value">+0,562</span></div>
+              <div class="kpi-note"><span id="meth-oos-p">p = 0,121</span> · non significatif seul</div>
+            </div>
+            <div class="kpi-card accent">
+              <div class="kpi-label"><span>Sharpe total (<span id="meth-full-years">25,9</span> ans)</span></div>
+              <div class="kpi-value-row"><span id="meth-full-sr" class="kpi-value val-pos">+0,634</span></div>
+              <div class="kpi-note"><span id="meth-full-p">p = 0,001</span> · significatif</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Skewness total / OOS</span></div>
+              <div class="kpi-value-row"><span class="kpi-value val-neg"><span id="meth-full-skew">−0,67</span> / <span id="meth-oos-skew">−0,96</span></span></div>
+              <div class="kpi-note">Chocs BNS 2015, Yen 2024</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Rotation annuelle</span></div>
+              <div class="kpi-value-row"><span id="meth-full-to" class="kpi-value">12,7×</span></div>
+              <div class="kpi-note">Hebdo + buffer 5 %</div>
+            </div>
+          </div>
+
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Limites assumées et pistes de correction</h3>
+              </div>
+              <button type="button" id="btn-meth-stress-10bps" class="btn btn-secondary btn-sm">Tester stress coûts (10 bps) →</button>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Limite</th>
+                    <th>Impact</th>
+                    <th>Piste</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Proxy de portage</strong></td>
+                    <td>Taux directeurs au lieu des forwards ; <em>CIP basis</em> ignorée</td>
+                    <td><strong>P1</strong> — Points forwards 1M/3M</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Coûts fixes 2 bps</strong></td>
+                    <td>Sous-estimés si VIX ≥ 30 ou sur SEK/NOK</td>
+                    <td><strong>P2</strong> — Spread dynamique par paire et VIX</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Régimes sans tendance</strong></td>
+                    <td>Plateau 2013–2018, queue gauche (skew &lt; 0)</td>
+                    <td><strong>P3</strong> — 3e facteur FX Value (PPA)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Dérive intrasemaine</strong></td>
+                    <td>Exposition non rééquilibrée entre deux vendredis</td>
+                    <td><strong>P4</strong> — Exécution automatisée, mesure du slippage</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Puissance OOS</strong></td>
+                    <td>~8 ans : Sharpe OOS non significatif à 5 % seul</td>
+                    <td>Prolonger le suivi paper-trading</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Leçons retenues</h3>
+            <ul>
+              <li><strong>Données d'abord :</strong> une seule cotation erronée (<code>NOK +39,35 %</code>) suffit à fausser le Momentum 12M.</li>
+              <li><strong>Frein continu &gt; filtre binaire :</strong> <code>max(EWMA 0,94, 60j)</code> — MaxDD IS <strong id="meth-ewma-is-dd">−23,98 % vs −27,52 %</strong>, durée max <strong id="meth-ewma-dur">3 281 vs 3 825 j.o.</strong></li>
+            </ul>
+          </div>
+
+          <!-- Preuve quantifiée : Vulnérabilité par Régime VIX -->
+          <div class="card card-flush">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Performance par régime de volatilité (VIX, 2001–2026)</h3>
+                <p class="card-subtitle">Illustration empirique de la limite de convexité en choc brutal (<code>VIX ≥ 30</code> &amp; <code>Top 5 % ΔVIX</code>) issue de <code>src/tail_risk.py</code></p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="quant-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Régime VIX</th>
+                    <th class="text-right">Jours</th>
+                    <th class="text-right">Rendement Ann.</th>
+                    <th class="text-right">Vol Ann.</th>
+                    <th class="text-right">Sharpe</th>
+                    <th class="text-right">Moy. Jour</th>
+                    <th class="text-right">Pire Jour</th>
+                  </tr>
+                </thead>
+                <tbody id="meth-vix-regimes-body">
+                  <tr><td colspan="7" class="text-center val-muted">Chargement des régimes VIX…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- PIED DE PAGE                                                          -->
+  <!-- ===================================================================== -->
+  <footer class="site-footer">
+    <div class="container flex-between">
+      <span>Station FX Bi-Facteur · FastAPI + Lightweight Charts + SVG Vectoriel · Master 222 Paris-Dauphine</span>
+      <span class="num">FRED H.10 Spot · Taux courts quotidiens FRED/BIS (+1j) · Zéro Look-Ahead · Raccourcis : 1–5, ←/→, P, F</span>
+    </div>
+  </footer>
+
+  <!-- Modules ES natifs (100 % local) -->
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
