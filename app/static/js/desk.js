@@ -381,7 +381,7 @@ export const handlePaperRecord = async (state) => {
   if (btn) btn.disabled = true;
 
   try {
-    const resp = await fetch('/api/paper-trade/record', { method: 'POST' });
+    const resp = await fetch('/api/paper-trade/record?force_refresh=true', { method: 'POST' });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       throw new Error(err.detail || `HTTP ${resp.status}`);
