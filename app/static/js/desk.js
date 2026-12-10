@@ -221,10 +221,18 @@ export const renderOperationsHistory = (logHistory, capitalUsd = getDeskCapitalU
   }
 
   const chrono = [...logHistory].sort((a, b) => String(a.signal_date).localeCompare(String(b.signal_date)));
+  // Seuls les jours de rebalancement sont des jours d'opérations : la première
+  // ligne est l'initialisation, les suivantes sont des vendredis (signal_date
+  // == rebalance_date). Une ligne de semaine ne déclenche aucune opération —
+  // ses poids sont le report verrouillé du vendredi — et ne doit jamais porter
+  // le badge REBALANCEMENT.
+  const tradeRows = chrono.filter(
+    (row, idx) => idx === 0 || String(row.signal_date) === String(row.rebalance_date || '')
+  );
   const ops = [];
 
-  chrono.forEach((row, idx) => {
-    const prev = idx > 0 ? chrono[idx - 1] : null;
+  tradeRows.forEach((row, idx) => {
+    const prev = idx > 0 ? tradeRows[idx - 1] : null;
     const isInit = idx === 0;
 
     ccys.forEach((c) => {

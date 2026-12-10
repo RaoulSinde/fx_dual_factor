@@ -279,6 +279,67 @@ def test_paper_trade_endpoints_offline_audit_csv_and_dry_run(client: TestClient)
     assert PAPER_TRADING_LOG_PATH.read_bytes() == log_before
 
 
+def test_desk_snapshot_locks_friday_weights_after_source_revision(monkeypatch, tmp_path):
+    """Le Desk doit afficher les poids verrouillés du vendredi en semaine, même
+    après une révision de source qui déplacerait la cible recalculée (bug du 9 déc. 2026)."""
+    from datetime import date
+
+    import numpy as np
+    import pandas as pd
+
+    from app import main as app_main
+    from src.config import ALL_RATE_CURRENCIES
+    from src.paper_trader import record_daily_signal
+
+    rng = np.random.default_rng(17)
+    bidx = pd.bdate_range(end=pd.Timestamp("2026-12-08"), periods=500)
+    rets = rng.normal(0.0, 0.0055, size=(len(bidx), len(G10_CURRENCIES)))
+    spot = pd.DataFrame(
+        np.exp(np.cumsum(rets, axis=0)), index=bidx, columns=G10_CURRENCIES
+    )
+    rates = pd.DataFrame(
+        {ccy: 0.015 + 0.004 * i for i, ccy in enumerate(ALL_RATE_CURRENCIES)},
+        index=bidx,
+    )
+
+    log_path = tmp_path / "paper_log.csv"
+    vintage_dir = tmp_path / "vintages"
+    fri = record_daily_signal(
+        dry_run=False,
+        log_path=log_path,
+        today_utc=date(2026, 12, 5),
+        vintage_dir=vintage_dir,
+        spot_live=spot.loc[:"2026-12-04"],
+        rates_live=rates.loc[:"2026-12-04"],
+        tail_source="FRED_H10_ONLY",
+    )
+    assert fri["signal_date"] == "2026-12-04"
+
+    spot_revised = spot.copy()
+    spot_revised.loc["2026-11-25":"2026-12-04", "EUR"] *= 1.15
+    spot_revised.loc["2026-11-25":"2026-12-04", "JPY"] *= 0.85
+
+    monkeypatch.setattr(app_main, "PAPER_TRADING_LOG_PATH", log_path)
+    monkeypatch.setattr(
+        app_main,
+        "build_live_dataset",
+        lambda save_tail=False, today_utc=None, force_refresh=False, timeout_sec=3: (
+            spot_revised,
+            rates,
+            "FRED_H10_ONLY",
+        ),
+    )
+
+    snap = app_main._build_live_snapshot_payload(force_refresh=False)
+    assert snap["signal_date"] == "2026-12-08"
+    assert snap["rebalance_date"] == "2026-12-04"
+    assert snap["locked_rebalance_date"] == "2026-12-04"
+    pos = {p["currency"]: p["target_weight"] for p in snap["positions"]}
+    for ccy in G10_CURRENCIES:
+        assert pos[ccy] == round(float(fri[ccy]), 6), f"{ccy} moved mid-week on Desk"
+    assert snap["gross_leverage"] == round(float(fri["gross_leverage"]), 6)
+
+
 # ---------------------------------------------------------------------------
 # 5. Tab 5 Methodology / Experiments Endpoint & Sub-View DOM Contracts
 # ---------------------------------------------------------------------------

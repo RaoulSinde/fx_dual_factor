@@ -202,6 +202,76 @@ def test_audit_tracks_distinct_rebalances_and_spec_compliance(tmp_path: Path):
     assert audit.spec_compliant is True
 
 
+def test_friday_weights_locked_against_midweek_source_revision(tmp_path: Path):
+    """A source revision after Friday must not move mid-week weights (bug du 9 déc. 2026).
+
+    Record Friday 2026-12-04, then revise the Dec 4 spot (révision FRED H.10) and
+    record Wednesday 2026-12-08 : the Wednesday row must carry Friday's locked
+    weights, its rebalance_date stays 2026-12-04, no new vintage is saved, and the
+    audit still passes causality (locked rows are lock-checked, not replay-checked).
+    """
+    spot_full, rates_full = _make_synthetic_market(n_days=500, end_date="2026-12-08")
+    log_path = tmp_path / "paper_log.csv"
+    vintage_dir = tmp_path / "vintages"
+
+    fri = record_daily_signal(
+        dry_run=False,
+        log_path=log_path,
+        today_utc=date(2026, 12, 5),
+        vintage_dir=vintage_dir,
+        spot_live=spot_full.loc[:"2026-12-04"],
+        rates_live=rates_full.loc[:"2026-12-04"],
+        tail_source="FRED_H10_ONLY",
+    )
+    assert fri["signal_date"] == "2026-12-04"
+    assert fri["rebalance_date"] == "2026-12-04"
+
+    # Révision rétroactive FRED des barres du vendredi (assez forte pour déplacer la cible).
+    spot_revised = spot_full.copy()
+    spot_revised.loc["2026-11-25":"2026-12-04", "EUR"] *= 1.15
+    spot_revised.loc["2026-11-25":"2026-12-04", "JPY"] *= 0.85
+
+    # Garde-fou : sans le verrouillage, la cible recalculée du vendredi BOUGERAIT.
+    pf_revised = _run_frozen_portfolio(spot_revised, rates_full)
+    moved = max(
+        abs(float(pf_revised.weights.loc["2026-12-04", c]) - float(fri[c]))
+        for c in G10_CURRENCIES
+    )
+    assert moved > 1e-4, "revision too small to move Friday target; test is vacuous"
+
+    wed = record_daily_signal(
+        dry_run=False,
+        log_path=log_path,
+        today_utc=date(2026, 12, 9),
+        vintage_dir=vintage_dir,
+        spot_live=spot_revised,
+        rates_live=rates_full,
+        tail_source="FRED_H10_ONLY",
+    )
+    assert wed["signal_date"] == "2026-12-08"
+    assert wed["rebalance_date"] == "2026-12-04"
+    for ccy in G10_CURRENCIES:
+        assert wed[ccy] == fri[ccy], f"{ccy} moved mid-week: {fri[ccy]} -> {wed[ccy]}"
+    assert wed["gross_leverage"] == fri["gross_leverage"]
+    assert not (vintage_dir / "state_2026-12-08.json").exists()
+
+    df_log = pd.read_csv(log_path)
+    assert len(df_log) == 2
+
+    audit = audit_live_vs_backtest(
+        log_path=log_path,
+        tolerance=1e-6,
+        today_utc=date(2026, 12, 10),
+        vintage_dir=vintage_dir,
+        spot_live=spot_revised,
+        rates_live=rates_full,
+    )
+    assert audit.causality_all_match is True
+    wed_records = [r for r in audit.records if r.date == "2026-12-08"]
+    assert wed_records and all(r.match for r in wed_records)
+    assert "verrouill" in (audit.reconciliation_note or "")
+
+
 def test_build_live_dataset_offline_makes_no_network_calls(monkeypatch):
     """Offline mode (`force_refresh=False`) must never call yfinance or live refresh."""
     import src.paper_trader as pt

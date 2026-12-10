@@ -134,6 +134,36 @@ def _latest_rebalance_date(
     raise ValueError(f"Unsupported rebalance_freq '{freq}'.")
 
 
+def _locked_rebalance_weights(
+    log_path: Path,
+    rebalance_date_str: str,
+) -> Optional[Dict[str, Any]]:
+    """Return the locked Friday weights for `rebalance_date_str`, if already logged.
+
+    The first logged row of a rebalance week is the authoritative Friday decision.
+    Later rows of the same week must carry those weights forward unchanged, even if
+    the data source was revised in the meantime: a revision must never look like a
+    mid-week rebalance. Returns None when no row exists yet for that rebalance date.
+    """
+    if not log_path.exists() or log_path.stat().st_size == 0:
+        return None
+    try:
+        existing = pd.read_csv(log_path)
+    except Exception:
+        return None
+    if existing.empty or "rebalance_date" not in existing.columns:
+        return None
+    same_week = existing[existing["rebalance_date"].astype(str) == rebalance_date_str]
+    if same_week.empty:
+        return None
+    first = same_week.sort_values("signal_date").iloc[0]
+    return {
+        "signal_date": str(first["signal_date"]),
+        "gross_leverage": float(first["gross_leverage"]),
+        "weights": {ccy: float(first[ccy]) for ccy in G10_CURRENCIES},
+    }
+
+
 def _compute_vintage_hash(spot_slice: pd.DataFrame, rates_slice: pd.DataFrame) -> str:
     """Compute deterministic SHA-256 prefix over the exact input data vintage."""
     h = hashlib.sha256()
@@ -397,6 +427,9 @@ def _format_signal_report(
     tail_source: str,
     today_utc: date,
     dry_run: bool,
+    weights_override: Optional[Dict[str, float]] = None,
+    leverage_override: Optional[float] = None,
+    lock_info: Optional[str] = None,
 ) -> str:
     """Format a clear terminal report in French of the latest officially closed G10 signal."""
     signal_ts: pd.Timestamp = portfolio.weights.index[-1]
@@ -417,6 +450,12 @@ def _format_signal_report(
         else None
     )
     gross_lev = float(portfolio.leverage.loc[signal_ts])
+    if weights_override is not None:
+        weights = pd.Series(
+            {ccy: float(weights_override[ccy]) for ccy in G10_CURRENCIES}
+        )
+    if leverage_override is not None:
+        gross_lev = float(leverage_override)
     net_exp = float(weights.sum())
     vol_ratio = float(portfolio.vol_ratio.loc[signal_ts])
     regime_active = bool(portfolio.regime_active.loc[signal_ts])
@@ -430,6 +469,10 @@ def _format_signal_report(
         f"  Date UTC courante       : {today_utc.isoformat()}",
         f"  Dernière clôture retenue: {signal_ts.strftime('%Y-%m-%d')}  (garde-fou < {today_utc.isoformat()} : OK)",
         f"  Source Spot / Taux      : {tail_source} | Taux courts quotidiens FRED/BIS",
+    ]
+    if lock_info is not None:
+        lines.append(f"  {lock_info}")
+    lines += [
         f"  Config figée (config.py): G10 (Neutre au panier G10) | L={DEFAULT_MOMENTUM_LOOKBACK}j | alpha={DEFAULT_ALPHA} | "
         f"{DEFAULT_G10_METHOD} | rebal={DEFAULT_REBALANCE_FREQ} (buf={DEFAULT_REBALANCE_BUFFER}) | "
         f"VolTarget={DEFAULT_VOL_TARGET:.0%} ({DEFAULT_VOL_LOOKBACK}j, cap {DEFAULT_MAX_LEVERAGE:.1f}x)",
@@ -535,6 +578,24 @@ def record_daily_signal(
     for ccy in G10_CURRENCIES:
         record[ccy] = float(weights_row[ccy])
 
+    # Verrouillage du vendredi : si un rebalancement a déjà été enregistré pour
+    # cette semaine, les poids de ce vendredi sont figés. Une révision de source
+    # (FRED H.10, clôture Yahoo) ne doit jamais produire un rebalancement en semaine.
+    lock = _locked_rebalance_weights(log_path, rebalance_date_str)
+    locked = bool(lock is not None and lock["signal_date"] != signal_date_str)
+    lock_info: Optional[str] = None
+    if locked:
+        assert lock is not None
+        for ccy in G10_CURRENCIES:
+            record[ccy] = lock["weights"][ccy]
+        record["gross_leverage"] = round(lock["gross_leverage"], 10)
+        lock_info = (
+            f"Poids VERROUILLÉS sur le rebalancement du {rebalance_date_str} "
+            f"(signal {lock['signal_date']}) : aucun rebalancement en semaine, "
+            f"même après révision de source."
+        )
+        logger.info(lock_info)
+
     print(
         _format_signal_report(
             portfolio=portfolio,
@@ -543,6 +604,9 @@ def record_daily_signal(
             tail_source=eff_source,
             today_utc=cutoff_day,
             dry_run=dry_run,
+            weights_override={ccy: record[ccy] for ccy in G10_CURRENCIES} if locked else None,
+            leverage_override=record["gross_leverage"] if locked else None,
+            lock_info=lock_info,
         )
     )
 
@@ -571,7 +635,9 @@ def record_daily_signal(
             _atomic_write_csv(new_row_df, log_path)
             logger.info("Created %s with initial signal for %s.", log_path, signal_date_str)
 
-        if not already_exists and vintage_dir is not None:
+        # Une ligne verrouillée n'est pas une nouvelle décision : pas de nouvelle
+        # vintage (la vintage du vendredi couvre le verrouillage).
+        if not already_exists and not locked and vintage_dir is not None:
             _save_vintage_snapshot(
                 signal_ts=signal_ts,
                 spot_live=spot_live,
@@ -644,17 +710,31 @@ def audit_live_vs_backtest(
     max_abs_diff = 0.0
     all_match = True
     rebalance_dates_seen = set()
+    first_row_by_rebalance: Dict[str, Any] = {}
+    n_locked = 0
+    n_lock_violations = 0
+    locked_replay_gap = 0.0
 
     causality_diffs: List[float] = []
 
+    log_df = log_df.sort_values("signal_date").reset_index(drop=True)
     for _, row in log_df.iterrows():
         sig_date_str = str(row["signal_date"])
         sig_ts = pd.Timestamp(sig_date_str)
 
         if "rebalance_date" in log_df.columns and pd.notna(row.get("rebalance_date")):
-            rebalance_dates_seen.add(str(row["rebalance_date"]))
+            rb_str = str(row["rebalance_date"])
         else:
-            rebalance_dates_seen.add(_latest_rebalance_date(sig_ts))
+            rb_str = _latest_rebalance_date(sig_ts)
+        rebalance_dates_seen.add(rb_str)
+
+        # Ligne reportée en semaine : elle doit être identique à la première ligne
+        # de sa semaine de rebalancement (verrouillage du vendredi), pas au rejeu
+        # courant — une révision de source ne doit pas la faire bouger.
+        is_carry_forward = rb_str in first_row_by_rebalance
+        lock_ref = first_row_by_rebalance.get(rb_str)
+        if not is_carry_forward:
+            first_row_by_rebalance[rb_str] = row
 
         if sig_ts not in portfolio.weights.index:
             raise KeyError(
@@ -663,6 +743,32 @@ def audit_live_vs_backtest(
             )
 
         bt_row = portfolio.weights.loc[sig_ts]
+        if is_carry_forward:
+            assert lock_ref is not None
+            lock_diff = max(
+                abs(float(row[c]) - float(lock_ref[c])) for c in G10_CURRENCIES
+            )
+            locked_replay_gap = max(
+                locked_replay_gap,
+                max(abs(float(row[c]) - float(bt_row[c])) for c in G10_CURRENCIES),
+            )
+            if lock_diff <= 1e-9:
+                n_locked += 1
+                for ccy in G10_CURRENCIES:
+                    audit_records.append(
+                        PaperTradingRecord(
+                            date=sig_date_str,
+                            currency=ccy,
+                            live_weight=round(float(row[ccy]), 8),
+                            backtest_weight=round(float(lock_ref[ccy]), 8),
+                            weight_diff=0.0,
+                            match=True,
+                        )
+                    )
+                # Pas de volet causalité : une ligne verrouillée n'est pas une
+                # nouvelle décision, sa vintage est celle du vendredi.
+                continue
+            n_lock_violations += 1
         for ccy in G10_CURRENCIES:
             live_w = float(row[ccy])
             bt_w = float(bt_row[ccy])
@@ -725,6 +831,18 @@ def audit_live_vs_backtest(
     caus_ok = bool(caus_max < tolerance) if caus_max is not None else None
 
     notes: List[str] = []
+    if n_locked > 0:
+        notes.append(
+            f"{n_locked} ligne(s) reportée(s) en semaine, poids verrouillés sur le "
+            f"rebalancement du vendredi (aucun rebalancement en semaine) ; écart max "
+            f"vs rejeu courant {locked_replay_gap:.2e} (révision de source, attendu)."
+        )
+    if n_lock_violations > 0:
+        notes.append(
+            f"ALERTE VERROUILLAGE : {n_lock_violations} ligne(s) en semaine ont des "
+            f"poids différents du rebalancement du vendredi enregistré."
+        )
+        all_match = False
     if caus_ok is True and not all_match:
         notes.append(
             f"Aucun biais temporel détecté (causalité vintage+futur={caus_max:.2e} < {tolerance:.1e}) ; "

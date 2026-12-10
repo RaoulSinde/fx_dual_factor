@@ -151,7 +151,12 @@ qu'à valider le modèle figé.
 - **Enregistrer au Journal** : récupère les données en ligne,
   puis enregistre le signal dans le journal de paper trading.
   L'opération est idempotente : enregistrer deux fois le même
-  jour ne crée pas de doublon.
+  jour ne crée pas de doublon. Les poids du rebalancement du
+  vendredi sont verrouillés : entre deux vendredis, le journal
+  et le Desk reportent ces poids inchangés, même si FRED H.10
+  ou Yahoo révise les données entre-temps — une révision de
+  source ne peut donc jamais ressembler à un rebalancement
+  en semaine.
 - **Exporter** : télécharge les poids cibles en CSV, sans écrire
   de fichier dans le dépôt.
 

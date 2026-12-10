@@ -16,7 +16,7 @@ import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, List, TypeVar
+from typing import Any, Callable, Dict, List, Optional, TypeVar
 
 import numpy as np
 import pandas as pd
@@ -58,6 +58,7 @@ from src.config import (
 from src.data_loader import load_processed_data
 from src.paper_trader import (
     _latest_rebalance_date,
+    _locked_rebalance_weights,
     _run_frozen_portfolio,
     audit_live_vs_backtest,
     build_live_dataset,
@@ -534,6 +535,20 @@ def _build_live_snapshot_payload(force_refresh: bool) -> Dict[str, Any]:
     sig_ts: pd.Timestamp = portfolio.weights.index[-1]
 
     weights = portfolio.weights.loc[sig_ts]
+    gross_lev = float(portfolio.leverage.loc[sig_ts])
+    # Verrouillage du vendredi : si un rebalancement a déjà été enregistré pour
+    # cette semaine, le Desk affiche ses poids figés — une révision de source
+    # ne doit jamais y apparaître comme un rebalancement en semaine.
+    locked_rebalance_date: Optional[str] = None
+    lock = _locked_rebalance_weights(
+        PAPER_TRADING_LOG_PATH, _latest_rebalance_date(sig_ts)
+    )
+    if lock is not None and lock["signal_date"] != sig_ts.strftime("%Y-%m-%d"):
+        locked_rebalance_date = str(lock["signal_date"])
+        weights = pd.Series(
+            {ccy: float(lock["weights"][ccy]) for ccy in G10_CURRENCIES}
+        )
+        gross_lev = float(lock["gross_leverage"])
     carry_sig = portfolio.signal_bundle.carry_signal.loc[sig_ts]
     mom_sig = portfolio.signal_bundle.momentum_signal.loc[sig_ts]
     comb_sig = portfolio.signal_bundle.combined_signal.loc[sig_ts]
@@ -577,9 +592,11 @@ def _build_live_snapshot_payload(force_refresh: bool) -> Dict[str, Any]:
     return {
         "today_utc": today_utc.isoformat(),
         "signal_date": sig_ts.strftime("%Y-%m-%d"),
+        "rebalance_date": _latest_rebalance_date(sig_ts),
+        "locked_rebalance_date": locked_rebalance_date,
         "spot_source": tail_source,
         "data_mode": data_mode,
-        "gross_leverage": round(float(portfolio.leverage.loc[sig_ts]), 6),
+        "gross_leverage": round(gross_lev, 6),
         "net_exposure": round(float(weights.sum()), 12),
         "vol_ratio": round(vol_ratio_val, 4) if np.isfinite(vol_ratio_val) else None,
         "regime_active": bool(portfolio.regime_active.loc[sig_ts]),
